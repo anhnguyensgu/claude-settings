@@ -1,0 +1,14 @@
+{
+  "name": "claude-settings",
+  "version": "1.0.0",
+  "description": "Sync Claude Code agents, commands, and skills to global config",
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "sync": "node dist/sync.js"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "@types/node": "^22.0.0"
+  }
+}
