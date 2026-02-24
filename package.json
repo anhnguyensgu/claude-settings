@@ -4,11 +4,11 @@
   "description": "Sync Claude Code agents, commands, and skills to global config",
   "type": "module",
   "scripts": {
-    "build": "tsc",
-    "sync": "node dist/sync.js"
+    "sync": "bun run src/sync.ts",
+    "check": "bun run src/sync.ts --dry-run"
   },
   "devDependencies": {
-    "typescript": "^5.7.0",
-    "@types/node": "^22.0.0"
-  }
+    "@types/bun": "latest"
+  },
+  "private": true
 }
