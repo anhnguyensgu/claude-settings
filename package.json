@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "sync": "bun run src/sync.ts",
-    "check": "bun run src/sync.ts --dry-run"
+    "check": "bun run src/sync.ts --dry-run",
+    "diff": "bun run src/sync.ts --diff"
   },
   "devDependencies": {
     "@types/bun": "latest"

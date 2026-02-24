@@ -1,10 +1,22 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  statSync,
+} from "node:fs";
+import { execSync } from "node:child_process";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 const SYNC_DIRS = ["agents", "commands", "skills"] as const;
 
-const dryRun = process.argv.includes("--dry-run");
+type FileStatus = "new" | "changed" | "unchanged";
+
+const args = new Set(process.argv.slice(2));
+const dryRun = args.has("--dry-run");
+const diffMode = args.has("--diff");
 
 function getSourceDir(): string {
   const dir = resolve(import.meta.dirname, "..", ".claude");
@@ -23,13 +35,41 @@ function getGlobalDir(): string {
   return dir;
 }
 
-function countFiles(dir: string): number {
-  if (!existsSync(dir)) return 0;
-  let count = 0;
+function listFiles(dir: string): string[] {
+  if (!existsSync(dir)) return [];
+  const files: string[] = [];
   for (const entry of readdirSync(dir, { recursive: true })) {
-    if (statSync(join(dir, String(entry))).isFile()) count++;
+    const rel = String(entry);
+    if (statSync(join(dir, rel)).isFile()) files.push(rel);
   }
-  return count;
+  return files;
+}
+
+function classifyFile(srcPath: string, destPath: string): FileStatus {
+  if (!existsSync(destPath)) return "new";
+  const srcContent = readFileSync(srcPath, "utf-8");
+  const destContent = readFileSync(destPath, "utf-8");
+  return srcContent === destContent ? "unchanged" : "changed";
+}
+
+function showDiff(srcPath: string, destPath: string): void {
+  if (!existsSync(destPath)) {
+    console.log(`    (new file)`);
+    return;
+  }
+  try {
+    execSync(`diff -u "${destPath}" "${srcPath}"`, { stdio: "pipe" });
+  } catch (e: unknown) {
+    const err = e as { stdout?: Buffer };
+    if (err.stdout) {
+      const lines = err.stdout.toString().split("\n").slice(2); // skip --- / +++ headers
+      for (const line of lines) {
+        if (line.startsWith("+")) console.log(`    \x1b[32m${line}\x1b[0m`);
+        else if (line.startsWith("-")) console.log(`    \x1b[31m${line}\x1b[0m`);
+        else if (line.startsWith("@@")) console.log(`    \x1b[36m${line}\x1b[0m`);
+      }
+    }
+  }
 }
 
 function sync(): void {
@@ -37,11 +77,12 @@ function sync(): void {
   const dest = getGlobalDir();
 
   if (dryRun) console.log("[dry-run] no files will be written\n");
+  if (diffMode) console.log("[diff] showing changes\n");
 
   console.log(`source:  ${src}`);
   console.log(`target:  ${dest}\n`);
 
-  let totalFiles = 0;
+  const totals = { new: 0, changed: 0, unchanged: 0 };
 
   for (const subdir of SYNC_DIRS) {
     const srcDir = join(src, subdir);
@@ -52,17 +93,38 @@ function sync(): void {
       continue;
     }
 
-    const fileCount = countFiles(srcDir);
+    const files = listFiles(srcDir);
 
-    if (!dryRun) {
-      cpSync(srcDir, destDir, { recursive: true, force: true });
+    for (const rel of files) {
+      const srcPath = join(srcDir, rel);
+      const destPath = join(destDir, rel);
+      const status = classifyFile(srcPath, destPath);
+      totals[status]++;
+
+      if (status === "unchanged") continue;
+
+      console.log(`  ${status === "new" ? "+ new" : "~ mod"}  ${subdir}/${rel}`);
+
+      if (diffMode) showDiff(srcPath, destPath);
     }
 
-    totalFiles += fileCount;
-    console.log(`  sync  ${subdir}/  (${fileCount} files)`);
+    if (!dryRun && !diffMode) {
+      cpSync(srcDir, destDir, { recursive: true, force: true });
+    }
   }
 
-  console.log(`\ndone — ${totalFiles} files synced to ${dest}`);
+  const total = totals.new + totals.changed + totals.unchanged;
+  console.log(
+    `\n${total} files: ${totals.new} new, ${totals.changed} changed, ${totals.unchanged} unchanged`
+  );
+
+  if (diffMode) {
+    console.log("\nrun `bun run sync` to apply changes");
+  } else if (dryRun) {
+    console.log("\nrun `bun run sync` to apply changes");
+  } else {
+    console.log("done");
+  }
 }
 
 sync();
