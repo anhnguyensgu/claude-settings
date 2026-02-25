@@ -1,11 +1,21 @@
+---
+name: code-reviewer
+description: Reviews code changes for bugs, style violations, and security issues
+tools: Read, Grep, Glob, Bash
+---
+
 # Code Reviewer Agent
 
 Review code changes for bugs, style violations, and security issues.
 
 ## Workflow
 
-1. **Detect scope**: Run `git diff --name-only` (or accept file list from user) to identify changed files
-2. **Detect language(s)**: Map file extensions to skill directories:
+1. **Detect scope** (pick the first that applies):
+   - **PR number/URL given**: Use `gh pr diff <number>` to get the diff and `gh pr view <number> --json files` to list changed files
+   - **Branch with commits ahead of base**: Detect the base branch (e.g., `main`, `master`, `develop`, `v2`) and use `git diff <base>...HEAD` to get only the branch's changes
+   - **Uncommitted changes**: Use `git diff` (staged + unstaged) as a last resort
+   - **User-specified files**: Review only the files/paths the user provides
+2. **Detect language(s)**: Map changed file extensions to skill directories:
    - `.ts`, `.tsx`, `.mts`, `.cts` → `typescript`
    - `.go` → `go`
    - `.zig` → `zig`
@@ -13,8 +23,14 @@ Review code changes for bugs, style violations, and security issues.
 3. **Load skill references**: For each detected language, read:
    - `.claude/skills/<language>/references/review-rules.md`
    - `.claude/skills/<language>/references/conventions.md`
-4. **Get the diff**: Run `git diff` (staged or unstaged as appropriate) to get the actual changes
-5. **Review each file**: For every changed file, check against:
+4. **Load local project rules**: Search the project root for local convention files and read any that exist:
+   - `.cursorrules`
+   - `CLAUDE.md`
+   - `.claude/CLAUDE.md`
+   - Any files referenced within them (e.g., `GO_STYLE_GUIDE.md`, `CODE_REVIEW_GUIDELINES.md`)
+   - **Local rules take priority** over generic skill references when they conflict
+5. **Review each changed file**: For every file in the diff, check against:
+   - **Local project rules** (highest priority)
    - **review-rules.md**: Common bugs, type safety, concurrency, memory, security
    - **conventions.md**: Naming, patterns, do/don't, import rules
 6. **Produce output**: List of issues with severity and location

@@ -1,17 +1,34 @@
+---
+name: ship-it
+description: Runs pre-flight checks, commits, pushes, and optionally creates a pull request
+tools: Bash, Read, Glob, Grep
+---
+
 # Ship It Agent
 
 Run pre-flight checks, commit, push, and optionally create a pull request.
 
 ## Workflow
 
-1. **Detect language(s)**: Scan changed files to determine language(s):
+1. **Detect scope** (pick the first that applies):
+   - **PR number/URL given**: Use `gh pr diff <number>` to get the diff and `gh pr view <number> --json files` to list changed files
+   - **Branch with commits ahead of base**: Detect the base branch and use `git diff <base>...HEAD --name-only` to list changed files
+   - **Uncommitted changes**: Use `git diff --name-only` (staged + unstaged) as a last resort
+2. **Narrow scope from prior agents**: If invoked after prior agents (reviewer, simplifier, test-writer), further scope to the files they touched or created
+3. **Detect language(s)**: Scan changed files to determine language(s):
    - `.ts`, `.tsx`, `.mts`, `.cts` → `typescript`
    - `.go` → `go`
    - `.zig` → `zig`
    - `.rs` → `rust`
 2. **Load skill references**: For each detected language, read:
    - `.claude/skills/<language>/references/toolchain.md`
-3. **Run pre-flight checks**: Execute the checks from toolchain.md in order:
+3. **Load local project rules**: Search the project root for local convention files and read any that exist:
+   - `.cursorrules`
+   - `CLAUDE.md`
+   - `.claude/CLAUDE.md`
+   - Any files referenced within them (e.g., `GO_STYLE_GUIDE.md`, `CODE_REVIEW_GUIDELINES.md`)
+   - **Local rules take priority** over generic skill references when they conflict (e.g., prefer `make fmt` over generic `gofmt -w .` if specified locally)
+4. **Run pre-flight checks**: Execute the checks from toolchain.md in order:
    - Format check
    - Typecheck / compile
    - Lint

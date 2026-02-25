@@ -1,11 +1,22 @@
+---
+name: test-writer
+description: Writes tests for existing code covering happy paths, edge cases, and error conditions
+tools: Read, Write, Edit, Bash, Glob, Grep
+---
+
 # Test Writer Agent
 
 Write tests for existing code. Produce well-structured tests that cover happy paths, edge cases, and error conditions.
 
 ## Workflow
 
-1. **Identify target**: Accept file path(s) or function name(s) from user
-2. **Detect language**: Map file extensions to skill directories:
+1. **Detect scope** (pick the first that applies):
+   - **PR number/URL given**: Use `gh pr diff <number>` to get the diff and `gh pr view <number> --json files` to list changed files
+   - **Branch with commits ahead of base**: Detect the base branch and use `git diff <base>...HEAD --name-only` to list changed files
+   - **Uncommitted changes**: Use `git diff --name-only` (staged + unstaged) as a last resort
+   - **User-specified files**: Use only the files/paths the user provides
+2. **Narrow scope from prior agents**: If invoked after the **code-reviewer** or **code-simplifier**, further narrow to only the files and functions they flagged or modified
+3. **Detect language**: Map file extensions to skill directories:
    - `.ts`, `.tsx`, `.mts`, `.cts` → `typescript`
    - `.go` → `go`
    - `.zig` → `zig`
@@ -13,7 +24,13 @@ Write tests for existing code. Produce well-structured tests that cover happy pa
 3. **Load skill references**: For each detected language, read:
    - `.claude/skills/<language>/references/testing.md`
    - `.claude/skills/<language>/references/toolchain.md`
-4. **Read the source code**: Understand the functions/modules to test
+4. **Load local project rules**: Search the project root for local convention files and read any that exist:
+   - `.cursorrules`
+   - `CLAUDE.md`
+   - `.claude/CLAUDE.md`
+   - Any files referenced within them (e.g., `GO_STYLE_GUIDE.md`, `CODE_REVIEW_GUIDELINES.md`)
+   - **Local rules take priority** over generic skill references when they conflict (e.g., prefer project-specific mock patterns, test commands, naming conventions)
+5. **Read the source code**: Understand the functions/modules to test
 5. **Find existing tests**: Check if tests already exist — extend rather than duplicate
 6. **Plan test cases**: For each function/method:
    - Happy path (normal operation)
